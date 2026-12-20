@@ -21,7 +21,6 @@ export default function CartDrawer() {
   const [errorMsg, setErrorMsg] = useState('');
   const [useWallet, setUseWallet] = useState(false);
 
-  const { phone: loggedPhone, walletBalance, setWalletBalance } = useCustomer();
   const effectivePhone = phone || loggedPhone || '';
   const deliveryFee = deliveryFeeFor(subtotal);
   const walletApplied = useWallet && walletBalance ? Math.min(walletBalance, subtotal + deliveryFee) : 0;

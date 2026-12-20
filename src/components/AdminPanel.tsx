@@ -1,10 +1,10 @@
 import { useEffect, useState, useCallback } from 'react';
-import { X, Lock, Plus, Trash2, Loader2, ImageIcon, Package } from 'lucide-react';
+import { X, Lock, Plus, Trash2, Loader2, ImageIcon, Package, Pencil, TrendingUp, CheckCircle2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { ADMIN_PASSWORD, CATEGORIES, DEFAULT_HERO_IMAGE } from '@/lib/constants';
 import ImagePicker from '@/components/ImagePicker';
 import { formatPrice } from '@/lib/pricing';
-import type { Order, Product } from '@/lib/types';
+import type { AdminOrder, AdminProduct } from '@/lib/types';
 
 interface AdminPanelProps {
   open: boolean;
@@ -13,16 +13,23 @@ interface AdminPanelProps {
 }
 
 const emptyForm = {
+  id: '',
   name: '',
   description: '',
   category: 'basics',
   price: '',
+  cost_price: '',
   sale_by_piece: false,
   sale_by_weight: false,
   sale_by_budget: false,
   variantsText: '',
   image_url: '',
 };
+
+function margin(price: number, cost: number | null): { amount: number; pct: number } | null {
+  if (cost === null || !Number.isFinite(price) || price <= 0) return null;
+  return { amount: price - cost, pct: ((price - cost) / price) * 100 };
+}
 
 export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelProps) {
   const [unlocked, setUnlocked] = useState(
@@ -32,27 +39,48 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
   const [pwError, setPwError] = useState('');
   const [tab, setTab] = useState<'orders' | 'products' | 'hero'>('orders');
 
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
+  const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [products, setProducts] = useState<AdminProduct[]>([]);
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [formMsg, setFormMsg] = useState('');
   const [heroUrl, setHeroUrl] = useState('');
   const [heroSaving, setHeroSaving] = useState(false);
+  const [delivering, setDelivering] = useState<string | null>(null);
+  const [ordersMsg, setOrdersMsg] = useState('');
+
+  const adminHeaders = useCallback((): Record<string, string> => {
+    return { 'Content-Type': 'application/json', 'X-Admin-Token': ADMIN_PASSWORD };
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
-    const [ordersRes, productsRes, heroRes] = await Promise.all([
-      supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(100),
-      supabase.from('products').select('*').order('created_at', { ascending: false }),
-      supabase.from('settings').select('*').eq('key', 'hero_image_url').maybeSingle(),
-    ]);
-    if (ordersRes.data) setOrders(ordersRes.data);
-    if (productsRes.data) setProducts(productsRes.data);
-    if (heroRes.data?.value) setHeroUrl(heroRes.data.value);
-    setLoading(false);
-  }, []);
+    try {
+      const [ordersRes, productsRes, heroRes] = await Promise.all([
+        fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-orders`, {
+          headers: adminHeaders(),
+        }),
+        fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-products`, {
+          headers: adminHeaders(),
+        }),
+        supabase.from('settings').select('*').eq('key', 'hero_image_url').maybeSingle(),
+      ]);
+      if (ordersRes.ok) {
+        const data = await ordersRes.json();
+        if (Array.isArray(data.orders)) setOrders(data.orders);
+      } else {
+        setOrdersMsg('تعذر جلب الطلبات — تحقق من الاتصال');
+      }
+      if (productsRes.ok) {
+        const data = await productsRes.json();
+        if (Array.isArray(data.products)) setProducts(data.products);
+      }
+      if (heroRes.data?.value) setHeroUrl(heroRes.data.value);
+    } finally {
+      setLoading(false);
+    }
+  }, [adminHeaders]);
 
   useEffect(() => {
     if (open && unlocked) loadData();
@@ -70,6 +98,26 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
     }
   };
 
+  const formMargin = margin(Number(form.price) || 0, form.cost_price === '' ? null : Number(form.cost_price));
+
+  const editProduct = (p: AdminProduct) => {
+    setFormMsg('');
+    setForm({
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      category: p.category,
+      price: String(p.price),
+      cost_price: p.cost_price === null ? '' : String(p.cost_price),
+      sale_by_piece: p.sale_by_piece,
+      sale_by_weight: p.sale_by_weight,
+      sale_by_budget: p.sale_by_budget,
+      variantsText: p.variants.map((v) => `${v.label} | ${v.price_delta}`).join('\n'),
+      image_url: p.image_url ?? '',
+    });
+    document.querySelector('#admin-products-tab')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
   const saveProduct = async () => {
     setFormMsg('');
     if (!form.name.trim() || !form.price || Number(form.price) <= 0) {
@@ -80,6 +128,10 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
       setFormMsg('المرجو اختيار طريقة بيع واحدة على الأقل');
       return;
     }
+    if (form.cost_price !== '' && Number(form.cost_price) < 0) {
+      setFormMsg('ثمن الشراء لا يمكن أن يكون سالبًا');
+      return;
+    }
     const variants = form.variantsText
       .split('\n')
       .map((line) => line.trim())
@@ -88,33 +140,71 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
         const [label, delta] = line.split('|').map((s) => s.trim());
         return { label: label || 'نوع', price_delta: Number(delta) || 0 };
       });
-    setSaving(true);
-    const { error } = await supabase.from('products').insert({
+    const payload = {
       name: form.name.trim(),
       description: form.description.trim(),
       category: form.category,
       price: Number(form.price),
-      unit: form.sale_by_weight ? 'kg' : 'piece',
+      cost_price: form.cost_price === '' ? null : Number(form.cost_price),
       sale_by_piece: form.sale_by_piece,
       sale_by_weight: form.sale_by_weight,
       sale_by_budget: form.sale_by_budget,
       variants,
       image_url: form.image_url.trim() || null,
-      is_active: true,
-    });
-    setSaving(false);
-    if (error) {
-      setFormMsg('وقع خطأ أثناء الحفظ، حاول مرة أخرى');
-      return;
+    };
+    setSaving(true);
+    try {
+      const res = form.id
+        ? await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-products`, {
+            method: 'PATCH',
+            headers: adminHeaders(),
+            body: JSON.stringify({ id: form.id, ...payload }),
+          })
+        : await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-products`, {
+            method: 'POST',
+            headers: adminHeaders(),
+            body: JSON.stringify(payload),
+          });
+      if (!res.ok) {
+        setFormMsg('وقع خطأ أثناء الحفظ، حاول مرة أخرى');
+        return;
+      }
+      setForm(emptyForm);
+      setFormMsg(form.id ? 'تم تحديث المنتج بنجاح' : 'تمت إضافة المنتج بنجاح');
+      loadData();
+    } finally {
+      setSaving(false);
     }
-    setForm(emptyForm);
-    setFormMsg('تمت إضافة المنتج بنجاح');
-    loadData();
   };
 
   const deleteProduct = async (id: string) => {
-    await supabase.from('products').delete().eq('id', id);
+    await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-products?id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: adminHeaders(),
+    });
     loadData();
+  };
+
+  const markDelivered = async (orderId: string) => {
+    setDelivering(orderId);
+    setOrdersMsg('');
+    try {
+      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/deliver-order`, {
+        method: 'POST',
+        headers: adminHeaders(),
+        body: JSON.stringify({ order_id: orderId, status: 'delivered' }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        if (data.credited) setOrdersMsg('تم التسليم وتمت إضافة مكافأة 50 درهم للمكافآت الشهرية');
+        else if (data.reason === 'already_credited') setOrdersMsg('تم التسليم (الكاشباك قيد التتبع من طلبية سابقة)');
+        else loadData();
+      } else {
+        setOrdersMsg('تعذر تحديث الطلبية');
+      }
+    } finally {
+      setDelivering(null);
+    }
   };
 
   const saveHero = async () => {
@@ -170,6 +260,7 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
               ].map((t) => (
                 <button
                   key={t.id}
+                  id={t.id === 'products' ? 'admin-products-tab' : undefined}
                   onClick={() => setTab(t.id as typeof tab)}
                   className={`flex-1 py-3 text-sm font-bold transition-colors ${
                     tab === t.id
@@ -188,45 +279,84 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
                   <Loader2 className="animate-spin" size={32} />
                 </div>
               ) : tab === 'orders' ? (
-                orders.length === 0 ? (
-                  <p className="text-center text-stone-400 py-12">ما كاين حتى طلب دابا</p>
-                ) : (
-                  orders.map((o) => (
-                    <div key={o.id} className="bg-white rounded-xl border border-stone-100 p-4 shadow-sm space-y-2">
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <h4 className="font-bold text-stone-800">{o.full_name} — {o.phone}</h4>
-                          <p className="text-xs text-stone-500 mt-0.5">
-                            {o.city}، {o.neighborhood} — {o.address} ({o.delivery_time})
-                          </p>
+                <>
+                  {ordersMsg && (
+                    <p className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                      {ordersMsg}
+                    </p>
+                  )}
+                  {orders.length === 0 ? (
+                    <p className="text-center text-stone-400 py-12">ما كاين حتى طلب دابا</p>
+                  ) : (
+                    orders.map((o) => (
+                      <div key={o.id} className="bg-white rounded-xl border border-stone-100 p-4 shadow-sm space-y-2">
+                        <div className="flex items-start justify-between">
+                          <div>
+                            <h4 className="font-bold text-stone-800">{o.full_name} — <span dir="ltr">{o.phone}</span></h4>
+                            <p className="text-xs text-stone-500 mt-0.5">
+                              {o.city}، {o.neighborhood} — {o.address} ({o.delivery_time})
+                            </p>
+                          </div>
+                          <span className={`text-xs font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${
+                            o.status === 'delivered'
+                              ? 'bg-stone-100 text-stone-500'
+                              : 'bg-emerald-100 text-emerald-700'
+                          }`}>
+                            {o.status === 'delivered' ? 'تم التسليم' : 'جديد'}
+                          </span>
                         </div>
-                        <span className="text-xs bg-emerald-100 text-emerald-700 font-bold px-2.5 py-1 rounded-full whitespace-nowrap">
-                          جديد
-                        </span>
+                        <ul className="text-xs text-stone-600 space-y-1 border-t border-stone-100 pt-2">
+                          {Array.isArray(o.items) &&
+                            o.items.map((it, idx) => (
+                              <li key={idx}>
+                                • {it.name}
+                                {it.variant_label ? ` (${it.variant_label})` : ''} — {it.quantity_label} : {formatPrice(it.amount)}
+                              </li>
+                            ))}
+                        </ul>
+                        <div className="flex items-center justify-between gap-2 text-sm font-extrabold text-stone-800 border-t border-stone-100 pt-2">
+                          <span>المجموع ({formatPrice(o.delivery_fee)} توصيل)</span>
+                          <span className="text-emerald-700">{formatPrice(o.total)}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          {o.profit !== null ? (
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1">
+                              <TrendingUp size={13} />
+                              الربح: {formatPrice(o.profit)}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-stone-400">الربح: أدخل ثمن الشراء في المنتجات لحسابه</span>
+                          )}
+                          {o.status !== 'delivered' && (
+                            <button
+                              onClick={() => markDelivered(o.id)}
+                              disabled={delivering === o.id}
+                              className="flex items-center gap-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white px-3 py-1.5 rounded-lg transition-colors"
+                            >
+                              {delivering === o.id ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
+                              تم التسليم
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      <ul className="text-xs text-stone-600 space-y-1 border-t border-stone-100 pt-2">
-                        {Array.isArray(o.items) &&
-                          o.items.map((it, idx) => (
-                            <li key={idx}>
-                              • {it.name}
-                              {it.variant_label ? ` (${it.variant_label})` : ''} — {it.quantity_label} : {formatPrice(it.amount)}
-                            </li>
-                          ))}
-                      </ul>
-                      <div className="flex justify-between text-sm font-extrabold text-stone-800 border-t border-stone-100 pt-2">
-                        <span>المجموع ({formatPrice(o.delivery_fee)} توصيل)</span>
-                        <span className="text-emerald-700">{formatPrice(o.total)}</span>
-                      </div>
-                    </div>
-                  ))
-                )
+                    ))
+                  )}
+                </>
               ) : tab === 'products' ? (
                 <>
                   <div className="bg-white rounded-xl border border-stone-100 p-4 shadow-sm space-y-3">
                     <h3 className="font-bold text-sm text-stone-800 flex items-center gap-2">
-                      <Plus size={16} className="text-emerald-600" />
-                      إضافة منتج جديد
+                      {form.id ? <Pencil size={16} className="text-emerald-600" /> : <Plus size={16} className="text-emerald-600" />}
+                      {form.id ? 'تعديل منتج' : 'إضافة منتج جديد'}
                     </h3>
+                    {form.id && (
+                      <button
+                        onClick={() => setForm(emptyForm)}
+                        className="text-xs font-bold text-stone-500 hover:text-stone-700 underline"
+                      >
+                        إلغاء التعديل وإضافة منتج جديد بدلًا من ذلك
+                      </button>
+                    )}
                     <div className="grid grid-cols-2 gap-2">
                       <input
                         placeholder="اسم المنتج"
@@ -260,7 +390,28 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
                         onChange={(e) => setForm({ ...form, price: e.target.value })}
                         className="border border-stone-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-300"
                       />
+                      <input
+                        placeholder="ثمن الشراء (سرّي — درهم)"
+                        type="number"
+                        min="0"
+                        step="0.5"
+                        value={form.cost_price}
+                        onChange={(e) => setForm({ ...form, cost_price: e.target.value })}
+                        className="border border-stone-300 rounded-lg px-3 py-2 text-sm bg-amber-50/60 focus:outline-none focus:ring-2 focus:ring-amber-300"
+                      />
                     </div>
+                    {formMargin ? (
+                      <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-xs font-bold text-emerald-800">
+                        <TrendingUp size={14} />
+                        <span>
+                          هامش الربح: {formatPrice(formMargin.amount)} — {formMargin.pct.toFixed(1)}%
+                        </span>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-stone-400">
+                        أدخل ثمن الشراء ليُحسب هامش الربح تلقائيًا (يظهر لك فقط، لا يراه الزبائن).
+                      </p>
+                    )}
                     <ImagePicker
                       label="صورة المنتج (ارفعها من جهازك أو ضع رابطًا):"
                       value={form.image_url}
@@ -324,37 +475,54 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
                       className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold py-3 rounded-xl transition-colors"
                     >
                       {saving ? <Loader2 size={18} className="animate-spin" /> : <Package size={18} />}
-                      حفظ المنتج
+                      {form.id ? 'حفظ التعديلات' : 'حفظ المنتج'}
                     </button>
                   </div>
 
-                  {products.map((p) => (
-                    <div key={p.id} className="bg-white rounded-xl border border-stone-100 p-3 flex items-center gap-3 shadow-sm">
-                      {p.image_url ? (
-                        <img src={p.image_url} alt="" className="w-12 h-12 rounded-lg object-cover" />
-                      ) : (
-                        <div className="w-12 h-12 rounded-lg bg-stone-100 flex items-center justify-center text-stone-300">
-                          <Package size={20} />
+                  {products.map((p) => {
+                    const m = margin(Number(p.price), p.cost_price === null ? null : Number(p.cost_price));
+                    return (
+                      <div key={p.id} className="bg-white rounded-xl border border-stone-100 p-3 flex items-center gap-3 shadow-sm">
+                        {p.image_url ? (
+                          <img src={p.image_url} alt="" className="w-12 h-12 rounded-lg object-cover" />
+                        ) : (
+                          <div className="w-12 h-12 rounded-lg bg-stone-100 flex items-center justify-center text-stone-300">
+                            <Package size={20} />
+                          </div>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <h4 className="font-bold text-sm text-stone-800">{p.name}</h4>
+                          <p className="text-xs text-stone-500">
+                            {formatPrice(p.price)}
+                            {p.sale_by_piece ? ' • بالقطعة' : ''}
+                            {p.sale_by_weight ? ' • بالوزن' : ''}
+                            {p.sale_by_budget ? ' • بالميزانية' : ''}
+                            {p.variants.length > 0 ? ` • ${p.variants.length} أنواع` : ''}
+                          </p>
+                          {m ? (
+                            <p className="text-[11px] font-bold text-emerald-700 mt-0.5">
+                              الربح: {formatPrice(m.amount)} ({m.pct.toFixed(1)}%)
+                            </p>
+                          ) : (
+                            <p className="text-[11px] text-stone-400 mt-0.5">بلا ثمن شراء — الربح غير محسوب</p>
+                          )}
                         </div>
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <h4 className="font-bold text-sm text-stone-800">{p.name}</h4>
-                        <p className="text-xs text-stone-500">
-                          {formatPrice(p.price)}
-                          {p.sale_by_piece ? ' • بالقطعة' : ''}
-                          {p.sale_by_weight ? ' • بالوزن' : ''}
-                          {p.sale_by_budget ? ' • بالميزانية' : ''}
-                          {p.variants.length > 0 ? ` • ${p.variants.length} أنواع` : ''}
-                        </p>
+                        <button
+                          onClick={() => editProduct(p)}
+                          className="text-stone-400 hover:text-emerald-600 transition-colors p-2"
+                          title="تعديل"
+                        >
+                          <Pencil size={16} />
+                        </button>
+                        <button
+                          onClick={() => deleteProduct(p.id)}
+                          className="text-stone-300 hover:text-red-500 transition-colors p-2"
+                        >
+                          <Trash2 size={16} />
+                        </button>
                       </div>
-                      <button
-                        onClick={() => deleteProduct(p.id)}
-                        className="text-stone-300 hover:text-red-500 transition-colors p-2"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </>
               ) : (
                 <div className="bg-white rounded-xl border border-stone-100 p-4 shadow-sm space-y-3">

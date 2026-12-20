@@ -1,4 +1,10 @@
-import { corsHeaders, jsonOk, jsonError, createServiceClient } from '../_shared/db.ts';
+import {
+  corsHeaders,
+  jsonOk,
+  jsonError,
+  createServiceClient,
+  requireAdmin,
+} from '../_shared/db.ts';
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
@@ -6,16 +12,18 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const { order_id, token } = await req.json();
-    if (!order_id || !token) return jsonError('Missing fields', 400);
+    if (!(await requireAdmin(req))) return jsonError('Unauthorized', 401);
 
-    // The token is the operator's admin password, checked against the vault.
-    const adminPassword = await getAdminPassword();
-    if (!adminPassword || token !== adminPassword) {
-      return jsonError('Unauthorized', 401);
-    }
+    const { order_id, status } = await req.json();
+    if (!order_id || !status) return jsonError('Missing fields', 400);
 
     const supabase = createServiceClient();
+
+    if (status !== 'delivered') {
+      const { error } = await supabase.from('orders').update({ status }).eq('id', order_id);
+      if (error) return jsonError('Update failed', 500);
+      return jsonOk({ updated: true, credited: false });
+    }
 
     const { data: order, error: orderErr } = await supabase
       .from('orders')
@@ -24,7 +32,13 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
 
     if (orderErr || !order) return jsonError('Order not found', 404);
-    if (order.status !== 'delivered') return jsonError('Order is not delivered', 400);
+    if (order.status === 'delivered') return jsonOk({ updated: true, credited: false, reason: 'already_delivered' });
+
+    const { error: statusErr } = await supabase
+      .from('orders')
+      .update({ status: 'delivered' })
+      .eq('id', order_id);
+    if (statusErr) return jsonError('Update failed', 500);
 
     // Atomic claim: only one call can flip cashback_credited for this order.
     const { data: claimed, error: claimErr } = await supabase
@@ -36,13 +50,10 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
 
     if (claimErr) return jsonError('Claim failed', 500);
-    if (!claimed) return jsonOk({ credited: false, reason: 'already_credited' });
+    if (!claimed) return jsonOk({ updated: true, credited: false, reason: 'already_credited' });
 
-    // Current month totals for this phone
     const now = new Date();
-    const monthStart = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)
-    ).toISOString();
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
 
     const { data: orders, error: totErr } = await supabase
       .from('orders')
@@ -70,28 +81,15 @@ Deno.serve(async (req: Request) => {
       } else {
         const { error: updErr } = await supabase
           .from('wallets')
-          .update({ balance: Number(wallet.balance) + 50 })
+          .update({ balance: Number(wallet.balance) + 50, updated_at: new Date().toISOString() })
           .eq('phone', order.phone);
         if (updErr) return jsonError('Wallet update failed', 500);
       }
-      return jsonOk({ credited: true, balance_added: 50 });
+      return jsonOk({ updated: true, credited: true, balance_added: 50, delivered_total: deliveredTotal });
     }
 
-    return jsonOk({ credited: true, balance_added: 0, delivered_total: deliveredTotal });
+    return jsonOk({ updated: true, credited: false, delivered_total: deliveredTotal });
   } catch (_e) {
     return jsonError('Unexpected error', 500);
   }
 });
-
-async function getAdminPassword(): Promise<string | null> {
-  const url = Deno.env.get('SUPABASE_URL');
-  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!url || !key) return null;
-  const { createClient } = await import('npm:@supabase/supabase-js@2.57.4');
-  const admin = createClient(url, key);
-  const { data } = await admin.schema('vault').from('decrypted_secrets')
-    .select('decrypted_secret')
-    .eq('name', 'goufti-admin-password')
-    .maybeSingle();
-  return data?.decrypted_secret ?? null;
-}

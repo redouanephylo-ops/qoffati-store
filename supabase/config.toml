@@ -8,3 +8,12 @@ verify_jwt = false
 
 [functions.deliver-order]
 verify_jwt = true
+
+[functions.admin-products]
+verify_jwt = true
+
+[functions.admin-orders]
+verify_jwt = true
+
+[functions.my-last-order]
+verify_jwt = false
