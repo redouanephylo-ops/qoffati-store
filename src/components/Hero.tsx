@@ -8,7 +8,7 @@ export default function Hero({ imageUrl }: HeroProps) {
   return (
     <section className="relative overflow-hidden">
       <div className="absolute inset-0">
-        <img src="https://i.ibb.co/99zMvwDJ/Whats-App-Image-2026-12-20-at-11-52-16.jpg} alt="سوق مغربي أصيل" className="w-full h-full object-cover" />
+        <img src="https://i.ibb.co/99zMvwDJ/Whats-App-Image-2026-12-20-at-11-52-16.jpg" alt="سوق مغربي أصيل" className="w-full h-full object-cover" />
         <div className="absolute inset-0 bg-gradient-to-l from-emerald-950/90 via-emerald-950/70 to-emerald-900/40" />
       </div>
 
