@@ -1,0 +1,10 @@
+# Config for Supabase Edge Functions
+
+[functions.cashback-progress]
+verify_jwt = true
+
+[functions.wallet-balance]
+verify_jwt = false
+
+[functions.deliver-order]
+verify_jwt = true
