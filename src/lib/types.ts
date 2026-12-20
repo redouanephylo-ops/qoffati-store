@@ -65,3 +65,9 @@ export interface CustomerOrder extends Order {
   profit: number | null;
 }
 
+export interface AdminOrder extends Order {
+  cashback_credited: boolean;
+  wallet_used: number;
+  profit: number | null;
+}
+

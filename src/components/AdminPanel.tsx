@@ -47,6 +47,7 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
   const [formMsg, setFormMsg] = useState('');
   const [heroUrl, setHeroUrl] = useState('');
   const [heroSaving, setHeroSaving] = useState(false);
+  const [heroMsg, setHeroMsg] = useState('');
   const [delivering, setDelivering] = useState<string | null>(null);
   const [ordersMsg, setOrdersMsg] = useState('');
 
@@ -210,12 +211,22 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
   const saveHero = async () => {
     setHeroSaving(true);
     const url = heroUrl.trim() || DEFAULT_HERO_IMAGE;
-    const { error } = await supabase
-      .from('settings')
-      .upsert({ key: 'hero_image_url', value: url, updated_at: new Date().toISOString() }, { onConflict: 'key' });
-    setHeroSaving(false);
-    if (!error) {
+    let ok = false;
+    try {
+      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-settings`, {
+        method: 'POST',
+        headers: adminHeaders(),
+        body: JSON.stringify({ key: 'hero_image_url', value: url }),
+      });
+      ok = res.ok;
+    } finally {
+      setHeroSaving(false);
+    }
+    if (ok) {
+      setHeroMsg('');
       onHeroChanged(url);
+    } else {
+      setHeroMsg('تعذر حفظ الصورة، حاول مرة أخرى');
     }
   };
 
@@ -545,6 +556,9 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
                     {heroSaving ? <Loader2 size={18} className="animate-spin" /> : <ImageIcon size={18} />}
                     حفظ الصورة
                   </button>
+                  {heroMsg && (
+                    <p className="text-xs text-red-600 font-medium bg-red-50 border border-red-200 rounded-lg px-3 py-2">{heroMsg}</p>
+                  )}
                   <p className="text-[11px] text-stone-400">
                     ستتغير صورة الواجهة في الرئيسية مباشرة بعد الحفظ.
                   </p>

@@ -17,3 +17,6 @@ verify_jwt = true
 
 [functions.my-last-order]
 verify_jwt = false
+
+[functions.admin-settings]
+verify_jwt = true

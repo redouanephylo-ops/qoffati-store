@@ -1,17 +1,33 @@
 {
-  "projectId": "73809221",
+  "projectId": "73810863",
   "functions": {
+    "admin-orders": {
+      "hasChanged": false,
+      "hash": "328942aba04143602139f38411f5ecf5034a08fcaeb510c83fa1dc8d0739e1ded448a801b7fffda8bcfd79c3b87528bda1a9129608b38be6c5a2f871d9ea8929"
+    },
+    "admin-products": {
+      "hasChanged": false,
+      "hash": "91bd24bb2e82d1c6ee14c8e7ef2105194fb46c84bdfed931b97d2a10f202ae75d448a801b7fffda8bcfd79c3b87528bda1a9129608b38be6c5a2f871d9ea8929"
+    },
     "cashback-progress": {
       "hasChanged": false,
-      "hash": "60b3eb76c9ad4045132a1da9be128029306949b665310a2e06660b4775652b5d631aab763787de8266510c7f8d9920fc20dcfed84ef0590046e54d6b4ede7d32"
+      "hash": "60b3eb76c9ad4045132a1da9be128029306949b665310a2e06660b4775652b5dd448a801b7fffda8bcfd79c3b87528bda1a9129608b38be6c5a2f871d9ea8929"
     },
     "deliver-order": {
       "hasChanged": false,
-      "hash": "4816ffe03577bee2b5d621269d1f46b64b4dbd22fda9727297e54cb106df6c73631aab763787de8266510c7f8d9920fc20dcfed84ef0590046e54d6b4ede7d32"
+      "hash": "3a8f0f6294ffdab58a9c432815ff0f0202db72d2d46549d44dd350fd40cbc232d448a801b7fffda8bcfd79c3b87528bda1a9129608b38be6c5a2f871d9ea8929"
+    },
+    "my-last-order": {
+      "hasChanged": false,
+      "hash": "343110ebd3369ba572c36a14633ad2e1d7a57a68073e492859d157aa9310bac0d448a801b7fffda8bcfd79c3b87528bda1a9129608b38be6c5a2f871d9ea8929"
     },
     "wallet-balance": {
       "hasChanged": false,
-      "hash": "755d36a0ea301b34c932360792d11bc4e310cc4db148edf085a92fd4088e30dc631aab763787de8266510c7f8d9920fc20dcfed84ef0590046e54d6b4ede7d32"
+      "hash": "755d36a0ea301b34c932360792d11bc4e310cc4db148edf085a92fd4088e30dcd448a801b7fffda8bcfd79c3b87528bda1a9129608b38be6c5a2f871d9ea8929"
+    },
+    "admin-settings": {
+      "hasChanged": false,
+      "hash": "537c016830e0d4a146492eca20430ddce4bb0aeded990a54492feb120a88bfd6d448a801b7fffda8bcfd79c3b87528bda1a9129608b38be6c5a2f871d9ea8929"
     }
   }
 }
