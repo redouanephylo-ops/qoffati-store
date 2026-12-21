@@ -58,6 +58,10 @@ Deno.serve(async (req: Request) => {
           sale_by_budget: Boolean(body.sale_by_budget),
           variants: Array.isArray(body.variants) ? body.variants : [],
           image_url: body.image_url ? String(body.image_url) : null,
+          brand: String(body.brand ?? '').trim(),
+          size_label: String(body.size_label ?? '').trim(),
+          category_id: body.category_id ? String(body.category_id) : null,
+          subcategory_id: body.subcategory_id ? String(body.subcategory_id) : null,
           is_active: true,
         })
         .select();
@@ -93,6 +97,10 @@ Deno.serve(async (req: Request) => {
       if (body.sale_by_budget !== undefined) patch.sale_by_budget = Boolean(body.sale_by_budget);
       if (body.variants !== undefined) patch.variants = Array.isArray(body.variants) ? body.variants : [];
       if (body.image_url !== undefined) patch.image_url = body.image_url ? String(body.image_url) : null;
+      if (body.brand !== undefined) patch.brand = String(body.brand).trim();
+      if (body.size_label !== undefined) patch.size_label = String(body.size_label).trim();
+      if (body.category_id !== undefined) patch.category_id = body.category_id ? String(body.category_id) : null;
+      if (body.subcategory_id !== undefined) patch.subcategory_id = body.subcategory_id ? String(body.subcategory_id) : null;
       if (body.is_active !== undefined) patch.is_active = Boolean(body.is_active);
       if (body.cost_price !== undefined) {
         const cost = body.cost_price === null || body.cost_price === ''

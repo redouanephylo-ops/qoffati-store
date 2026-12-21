@@ -3,6 +3,25 @@ export interface ProductVariant {
   price_delta: number;
 }
 
+export interface Category {
+  id: string;
+  slug: string;
+  name_ar: string;
+  name_fr: string;
+  sort_order: number;
+  is_active: boolean;
+}
+
+export interface Subcategory {
+  id: string;
+  category_id: string;
+  slug: string;
+  name_ar: string;
+  name_fr: string;
+  sort_order: number;
+  is_active: boolean;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -16,6 +35,10 @@ export interface Product {
   variants: ProductVariant[];
   image_url: string | null;
   is_active: boolean;
+  brand?: string;
+  size_label?: string;
+  category_id?: string | null;
+  subcategory_id?: string | null;
   created_at?: string;
 }
 
@@ -57,6 +80,8 @@ export interface Order {
 
 export interface AdminProduct extends Product {
   cost_price: number | null;
+  brand: string;
+  size_label: string;
 }
 
 export interface CustomerOrder extends Order {

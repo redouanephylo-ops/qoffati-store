@@ -1,10 +1,11 @@
 import { useEffect, useState, useCallback } from 'react';
-import { X, Lock, Plus, Trash2, Loader2, ImageIcon, Package, Pencil, TrendingUp, CheckCircle2 } from 'lucide-react';
+import { X, Lock, Plus, Trash2, Loader2, ImageIcon, Package, Pencil, TrendingUp, CheckCircle2, FolderTree } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { ADMIN_PASSWORD, CATEGORIES, DEFAULT_HERO_IMAGE } from '@/lib/constants';
 import ImagePicker from '@/components/ImagePicker';
+import CatsManager from '@/components/CatsManager';
 import { formatPrice } from '@/lib/pricing';
-import type { AdminOrder, AdminProduct } from '@/lib/types';
+import type { AdminOrder, AdminProduct, Category, Subcategory } from '@/lib/types';
 
 interface AdminPanelProps {
   open: boolean;
@@ -17,6 +18,10 @@ const emptyForm = {
   name: '',
   description: '',
   category: 'basics',
+  brand: '',
+  size_label: '',
+  category_id: '',
+  subcategory_id: '',
   price: '',
   cost_price: '',
   sale_by_piece: false,
@@ -37,10 +42,12 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
   );
   const [password, setPassword] = useState('');
   const [pwError, setPwError] = useState('');
-  const [tab, setTab] = useState<'orders' | 'products' | 'hero'>('orders');
+  const [tab, setTab] = useState<'orders' | 'products' | 'cats' | 'hero'>('orders');
 
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [products, setProducts] = useState<AdminProduct[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
@@ -58,11 +65,14 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [ordersRes, productsRes, heroRes] = await Promise.all([
+      const [ordersRes, productsRes, catsRes, heroRes] = await Promise.all([
         fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-orders`, {
           headers: adminHeaders(),
         }),
         fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-products`, {
+          headers: adminHeaders(),
+        }),
+        fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-categories`, {
           headers: adminHeaders(),
         }),
         supabase.from('settings').select('*').eq('key', 'hero_image_url').maybeSingle(),
@@ -76,6 +86,11 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
       if (productsRes.ok) {
         const data = await productsRes.json();
         if (Array.isArray(data.products)) setProducts(data.products);
+      }
+      if (catsRes.ok) {
+        const data = await catsRes.json();
+        if (Array.isArray(data.categories)) setCategories(data.categories);
+        if (Array.isArray(data.subcategories)) setSubcategories(data.subcategories);
       }
       if (heroRes.data?.value) setHeroUrl(heroRes.data.value);
     } finally {
@@ -108,6 +123,10 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
       name: p.name,
       description: p.description,
       category: p.category,
+      brand: p.brand ?? '',
+      size_label: p.size_label ?? '',
+      category_id: p.category_id ?? '',
+      subcategory_id: p.subcategory_id ?? '',
       price: String(p.price),
       cost_price: p.cost_price === null ? '' : String(p.cost_price),
       sale_by_piece: p.sale_by_piece,
@@ -145,6 +164,10 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
       name: form.name.trim(),
       description: form.description.trim(),
       category: form.category,
+      brand: form.brand.trim(),
+      size_label: form.size_label.trim(),
+      category_id: form.category_id || null,
+      subcategory_id: form.subcategory_id || null,
       price: Number(form.price),
       cost_price: form.cost_price === '' ? null : Number(form.cost_price),
       sale_by_piece: form.sale_by_piece,
@@ -267,6 +290,7 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
               {[
                 { id: 'orders', label: 'الطلبات' },
                 { id: 'products', label: 'المنتجات' },
+                { id: 'cats', label: 'الأقسام' },
                 { id: 'hero', label: 'صورة الواجهة' },
               ].map((t) => (
                 <button
@@ -383,6 +407,45 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
                         {CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
                           <option key={c.id} value={c.id}>{c.label}</option>
                         ))}
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        placeholder="الماركة (اختياري)"
+                        value={form.brand}
+                        onChange={(e) => setForm({ ...form, brand: e.target.value })}
+                        className="border border-stone-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-300"
+                      />
+                      <input
+                        placeholder="الحجم / الوزن (مثال: 1 لتر)"
+                        value={form.size_label}
+                        onChange={(e) => setForm({ ...form, size_label: e.target.value })}
+                        className="border border-stone-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-300"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={form.category_id}
+                        onChange={(e) => setForm({ ...form, category_id: e.target.value, subcategory_id: '' })}
+                        className="border border-stone-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-300"
+                      >
+                        <option value="">القسم الرئيسي</option>
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>{c.name_ar}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={form.subcategory_id}
+                        onChange={(e) => setForm({ ...form, subcategory_id: e.target.value })}
+                        disabled={!form.category_id}
+                        className="border border-stone-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-300 disabled:bg-stone-100 disabled:text-stone-400"
+                      >
+                        <option value="">الفئة الفرعية</option>
+                        {subcategories
+                          .filter((s) => s.category_id === form.category_id)
+                          .map((s) => (
+                            <option key={s.id} value={s.id}>{s.name_ar}</option>
+                          ))}
                       </select>
                     </div>
                     <input
@@ -535,6 +598,13 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
                     );
                   })}
                 </>
+              ) : tab === 'cats' ? (
+                <CatsManager
+                  categories={categories}
+                  subcategories={subcategories}
+                  adminHeaders={adminHeaders}
+                  reload={loadData}
+                />
               ) : (
                 <div className="bg-white rounded-xl border border-stone-100 p-4 shadow-sm space-y-3">
                   <h3 className="font-bold text-sm text-stone-800 flex items-center gap-2">
