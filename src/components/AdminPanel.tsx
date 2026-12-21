@@ -24,7 +24,7 @@ const emptyForm = {
   subcategory_id: '',
   price: '',
   cost_price: '',
-  sale_by_piece: false,
+  sale_by_piece: true,
   sale_by_weight: false,
   sale_by_budget: false,
   variantsText: '',
@@ -65,33 +65,34 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [ordersRes, productsRes, catsRes, heroRes] = await Promise.all([
+      const [ordersRes, productsRes, catsRes, subcatsRes, heroRes] = await Promise.all([
         fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-orders`, {
           headers: adminHeaders(),
-        }),
-        fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-products`, {
-          headers: adminHeaders(),
-        }),
-        fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-categories`, {
-          headers: adminHeaders(),
-        }),
+        }).catch(() => null),
+        supabase.from('products').select('*').order('created_at', { ascending: false }),
+        supabase.from('categories').select('*').order('sort_order', { ascending: true }),
+        supabase.from('subcategories').select('*').order('sort_order', { ascending: true }),
         supabase.from('settings').select('*').eq('key', 'hero_image_url').maybeSingle(),
       ]);
-      if (ordersRes.ok) {
+
+      if (ordersRes && ordersRes.ok) {
         const data = await ordersRes.json();
         if (Array.isArray(data.orders)) setOrders(data.orders);
       } else {
         setOrdersMsg('تعذر جلب الطلبات — تحقق من الاتصال');
       }
-      if (productsRes.ok) {
-        const data = await productsRes.json();
-        if (Array.isArray(data.products)) setProducts(data.products);
+
+      if (productsRes.data) {
+        setProducts(
+          productsRes.data.map((p: Record<string, unknown>) => ({
+            ...(p as unknown as AdminProduct),
+            variants: Array.isArray(p.variants) ? p.variants : [],
+          }))
+        );
       }
-      if (catsRes.ok) {
-        const data = await catsRes.json();
-        if (Array.isArray(data.categories)) setCategories(data.categories);
-        if (Array.isArray(data.subcategories)) setSubcategories(data.subcategories);
-      }
+
+      if (catsRes.data) setCategories(catsRes.data as Category[]);
+      if (subcatsRes.data) setSubcategories(subcatsRes.data as Subcategory[]);
       if (heroRes.data?.value) setHeroUrl(heroRes.data.value);
     } finally {
       setLoading(false);
@@ -121,18 +122,20 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
     setForm({
       id: p.id,
       name: p.name,
-      description: p.description,
+      description: p.description ?? '',
       category: p.category,
       brand: p.brand ?? '',
       size_label: p.size_label ?? '',
       category_id: p.category_id ?? '',
       subcategory_id: p.subcategory_id ?? '',
       price: String(p.price),
-      cost_price: p.cost_price === null ? '' : String(p.cost_price),
-      sale_by_piece: p.sale_by_piece,
-      sale_by_weight: p.sale_by_weight,
-      sale_by_budget: p.sale_by_budget,
-      variantsText: p.variants.map((v) => `${v.label} | ${v.price_delta}`).join('\n'),
+      cost_price: p.cost_price === null || p.cost_price === undefined ? '' : String(p.cost_price),
+      sale_by_piece: Boolean(p.sale_by_piece),
+      sale_by_weight: Boolean(p.sale_by_weight),
+      sale_by_budget: Boolean(p.sale_by_budget),
+      variantsText: Array.isArray(p.variants)
+        ? p.variants.map((v) => `${v.label} | ${v.price_delta}`).join('\n')
+        : '',
       image_url: p.image_url ?? '',
     });
     document.querySelector('#admin-products-tab')?.scrollIntoView({ behavior: 'smooth' });
@@ -178,23 +181,17 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
     };
     setSaving(true);
     try {
-      const res = form.id
-        ? await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-products`, {
-            method: 'PATCH',
-            headers: adminHeaders(),
-            body: JSON.stringify({ id: form.id, ...payload }),
-          })
-        : await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-products`, {
-            method: 'POST',
-            headers: adminHeaders(),
-            body: JSON.stringify(payload),
-          });
-      if (!res.ok) {
-        setFormMsg('وقع خطأ أثناء الحفظ، حاول مرة أخرى');
+      const { error } = form.id
+        ? await supabase.from('products').update(payload).eq('id', form.id)
+        : await supabase.from('products').insert(payload);
+
+      if (error) {
+        setFormMsg(`وقع خطأ أثناء الحفظ: ${error.message}`);
         return;
       }
+      const wasEdit = Boolean(form.id);
       setForm(emptyForm);
-      setFormMsg(form.id ? 'تم تحديث المنتج بنجاح' : 'تمت إضافة المنتج بنجاح');
+      setFormMsg(wasEdit ? 'تم تحديث المنتج بنجاح' : 'تمت إضافة المنتج بنجاح');
       loadData();
     } finally {
       setSaving(false);
@@ -202,11 +199,12 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
   };
 
   const deleteProduct = async (id: string) => {
-    await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-products?id=${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      headers: adminHeaders(),
-    });
-    loadData();
+    const { error } = await supabase.from('products').delete().eq('id', id);
+    if (error) {
+      setFormMsg(`تعذر حذف المنتج: ${error.message}`);
+      return;
+    }
+    setProducts((prev) => prev.filter((p) => p.id !== id));
   };
 
   const markDelivered = async (orderId: string) => {
@@ -252,7 +250,6 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
       setHeroMsg('تعذر حفظ الصورة، حاول مرة أخرى');
     }
   };
-
   return (
     <div className="fixed inset-0 z-50 flex">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
