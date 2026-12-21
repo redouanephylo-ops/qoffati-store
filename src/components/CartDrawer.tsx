@@ -217,7 +217,7 @@ export default function CartDrawer() {
                       <option key={c} value={c}>{c}</option>
                     ))}
                   </select>
-                value={city && !NEIGHBORHOODS[city]?.includes(neighborhood) && neighborhood !== '' ? '__other__' : neighborhood}
+                value={city && !neighborhoods.includes(neighborhood) && neighborhood !== '' ? '__other__' : neighborhood}
                 onChange={(e) => {
                   if (e.target.value === '__other__') {
                     setNeighborhood(' ');
@@ -235,7 +235,7 @@ export default function CartDrawer() {
                 <option value="__other__">حي آخر (أكتبه يدوياً)</option>
               </select>
                 </div>
-              {city && !NEIGHBORHOODS[city]?.includes(neighborhood) && neighborhood !== '' && (
+             {city && !neighborhoods.includes(neighborhood) && neighborhood !== '' && (
               <input
                 placeholder="اكتب اسم الحي هنا..."
                 value={neighborhood.trimStart()}
