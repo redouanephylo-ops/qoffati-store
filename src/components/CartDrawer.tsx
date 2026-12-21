@@ -217,18 +217,32 @@ export default function CartDrawer() {
                       <option key={c} value={c}>{c}</option>
                     ))}
                   </select>
-                  <select
-                    value={neighborhood}
-                    onChange={(e) => setNeighborhood(e.target.value)}
-                    disabled={!city}
-                    className="border border-stone-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-300 disabled:bg-stone-100 disabled:text-stone-400"
-                  >
-                    <option value="">الحي</option>
-                    {neighborhoods.map((n) => (
-                      <option key={n} value={n}>{n}</option>
-                    ))}
-                  </select>
+                value={city && !NEIGHBORHOODS[city]?.includes(neighborhood) && neighborhood !== '' ? '__other__' : neighborhood}
+                onChange={(e) => {
+                  if (e.target.value === '__other__') {
+                    setNeighborhood(' ');
+                  } else {
+                    setNeighborhood(e.target.value);
+                  }
+                }}
+                disabled={!city}
+                className="border border-stone-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-300 disabled:bg-stone-100 disabled:text-stone-400"
+              >
+                <option value="">الحي</option>
+                {neighborhoods.map((n) => (
+                  <option key={n} value={n}>{n}</option>
+                ))}
+                <option value="__other__">حي آخر (أكتبه يدوياً)</option>
+              </select>
                 </div>
+              {city && !NEIGHBORHOODS[city]?.includes(neighborhood) && neighborhood !== '' && (
+              <input
+                placeholder="اكتب اسم الحي هنا..."
+                value={neighborhood.trimStart()}
+                onChange={(e) => setNeighborhood(e.target.value || ' ')}
+                className="w-full border border-emerald-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-300"
+              />
+            )}
                 <input
                   placeholder="العنوان (الزنقة، الرقم...)"
                   value={address}
