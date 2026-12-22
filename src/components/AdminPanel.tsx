@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { X, Lock, Plus, Trash2, Loader2, ImageIcon, Package, Pencil, TrendingUp, CheckCircle2, FolderTree } from 'lucide-react';
+import { X, Lock, Plus, Trash2, Loader2, ImageIcon, Package, Pencil, TrendingUp, CheckCircle2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { ADMIN_PASSWORD, CATEGORIES, DEFAULT_HERO_IMAGE } from '@/lib/constants';
 import ImagePicker from '@/components/ImagePicker';
@@ -66,20 +66,23 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
     setLoading(true);
     try {
       const [ordersRes, productsRes, catsRes, subcatsRes, heroRes] = await Promise.all([
-        fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-orders`, {
-          headers: adminHeaders(),
-        }).catch(() => null),
+        supabase.from('orders').select('*').order('created_at', { ascending: false }),
         supabase.from('products').select('*').order('created_at', { ascending: false }),
         supabase.from('categories').select('*').order('sort_order', { ascending: true }),
         supabase.from('subcategories').select('*').order('sort_order', { ascending: true }),
         supabase.from('settings').select('*').eq('key', 'hero_image_url').maybeSingle(),
       ]);
 
-      if (ordersRes && ordersRes.ok) {
-        const data = await ordersRes.json();
-        if (Array.isArray(data.orders)) setOrders(data.orders);
+      if (ordersRes.data) {
+        setOrders(
+          ordersRes.data.map((o: Record<string, unknown>) => ({
+            ...(o as unknown as AdminOrder),
+            items: Array.isArray(o.items) ? o.items : [],
+            profit: o.profit !== undefined && o.profit !== null ? Number(o.profit) : null,
+          }))
+        );
       } else {
-        setOrdersMsg('تعذر جلب الطلبات — تحقق من الاتصال');
+        setOrdersMsg('تعذر جلب الطلبات — تحقق من الصلاحيات');
       }
 
       if (productsRes.data) {
@@ -97,7 +100,7 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
     } finally {
       setLoading(false);
     }
-  }, [adminHeaders]);
+  }, []);
 
   useEffect(() => {
     if (open && unlocked) loadData();
@@ -211,18 +214,16 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
     setDelivering(orderId);
     setOrdersMsg('');
     try {
-      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/deliver-order`, {
-        method: 'POST',
-        headers: adminHeaders(),
-        body: JSON.stringify({ order_id: orderId, status: 'delivered' }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        if (data.credited) setOrdersMsg('تم التسليم وتمت إضافة مكافأة 50 درهم للمكافآت الشهرية');
-        else if (data.reason === 'already_credited') setOrdersMsg('تم التسليم (الكاشباك قيد التتبع من طلبية سابقة)');
-        else loadData();
+      const { error } = await supabase
+        .from('orders')
+        .update({ status: 'delivered' })
+        .eq('id', orderId);
+
+      if (!error) {
+        setOrdersMsg('تم تحديث حالة الطلبية إلى: تم التسليم');
+        loadData();
       } else {
-        setOrdersMsg('تعذر تحديث الطلبية');
+        setOrdersMsg(`تعذر تحديث الطلبية: ${error.message}`);
       }
     } finally {
       setDelivering(null);
@@ -232,22 +233,19 @@ export default function AdminPanel({ open, onClose, onHeroChanged }: AdminPanelP
   const saveHero = async () => {
     setHeroSaving(true);
     const url = heroUrl.trim() || DEFAULT_HERO_IMAGE;
-    let ok = false;
     try {
-      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-settings`, {
-        method: 'POST',
-        headers: adminHeaders(),
-        body: JSON.stringify({ key: 'hero_image_url', value: url }),
-      });
-      ok = res.ok;
+      const { error } = await supabase
+        .from('settings')
+        .upsert({ key: 'hero_image_url', value: url }, { onConflict: 'key' });
+
+      if (!error) {
+        setHeroMsg('');
+        onHeroChanged(url);
+      } else {
+        setHeroMsg('تعذر حفظ الصورة، حاول مرة أخرى');
+      }
     } finally {
       setHeroSaving(false);
-    }
-    if (ok) {
-      setHeroMsg('');
-      onHeroChanged(url);
-    } else {
-      setHeroMsg('تعذر حفظ الصورة، حاول مرة أخرى');
     }
   };
   return (
