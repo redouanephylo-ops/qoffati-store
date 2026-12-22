@@ -27,7 +27,7 @@ export const NEIGHBORHOODS: Record<string, string[]> = {
 };
 
 export const DELIVERY_FEE = 10;
-export const FREE_DELIVERY_THRESHOLD = 299;
+export const FREE_DELIVERY_THRESHOLD = 199;
 
 export const WEIGHT_OPTIONS = [
   { grams: 100, label: '100 غرام' },
@@ -41,4 +41,4 @@ export const BUDGET_OPTIONS = [5, 10, 20, 50];
 export const ADMIN_PASSWORD = 'goufti2026';
 
 export const DEFAULT_HERO_IMAGE =
-  'https://images.pexels.com/photos/35787276/pexels-photo-35787276.jpeg?auto=compress&cs=tinysrgb&w=1600';
+  'https://i.ibb.co/sd0k2Yd7/Whats-App-Image-2026-12-22-at-18-34-05.jpg';
