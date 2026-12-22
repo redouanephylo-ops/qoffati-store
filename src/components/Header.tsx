@@ -16,7 +16,7 @@ export default function Header({ onOpenAdmin }: HeaderProps) {
             <ShoppingBasket className="text-white" size={24} />
           </div>
           <div>
-            <h1 className="text-2xl font-extrabold text-emerald-800 leading-tight">قُفّتي</h1>
+            <h1 className="text-2xl font-extrabold text-emerald-800 leading-tight">متجر تفراوت</h1>
             <p className="text-[11px] text-amber-600 font-semibold">خير الدار، حتال لباب الدار</p>
           </div>
         </div>

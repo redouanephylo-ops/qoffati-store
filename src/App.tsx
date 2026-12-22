@@ -193,7 +193,7 @@ export default function App() {
         <footer className="bg-emerald-900 text-emerald-100 mt-12">
           <div className="max-w-6xl mx-auto px-4 py-10 grid gap-6 sm:grid-cols-3">
             <div>
-              <h3 className="text-xl font-extrabold text-white mb-1">قُفّتي</h3>
+              <h3 className="text-xl font-extrabold text-white mb-1">متجر تفراوت</h3>
               <p className="text-sm text-amber-300 font-semibold">خير الدار، حتال لباب الدار</p>
             </div>
             <div className="text-sm leading-relaxed">
@@ -206,7 +206,7 @@ export default function App() {
             </div>
           </div>
           <div className="border-t border-emerald-800 py-4 text-center text-xs text-emerald-300">
-            © 2026 قُفّتي — جميع الحقوق محفوظة
+            © 2026 متجر تفراوت — جميع الحقوق محفوظة
           </div>
         </footer>
 
